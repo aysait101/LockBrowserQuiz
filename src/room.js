@@ -35,7 +35,7 @@ export class Room extends DurableObject {
   }
 
   // ---------- Called by the Worker ----------
-  create(q, names) {
+  create(q, names, simple) {
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(`CREATE TABLE quiz(id TEXT, owner TEXT, title TEXT, form TEXT, entry TEXT, max_exits INTEGER, sections INTEGER, code TEXT, status TEXT, link_open INTEGER);
         CREATE TABLE proctors(email TEXT PRIMARY KEY);
@@ -47,6 +47,14 @@ export class Room extends DurableObject {
       this.log(null, "created", "", q.owner);
     });
     this.exists = true;
+    this.ctx.storage.kv.put("auto", !!simple);
+  }
+  get auto() { return !!this.ctx.storage.kv.get("auto"); }
+  setAuto(on) {
+    try { this.quiz; } catch { return; }
+    if (this.auto === !!on) return;
+    this.ctx.storage.kv.put("auto", !!on);
+    for (const s of this.online()) this.tell(s);
   }
   canOpen(email) { return guard(() => { this.access(email); return true; }); }
   addProctor(email) {
@@ -78,7 +86,7 @@ export class Room extends DurableObject {
       const toAll = () => { for (const s of this.online()) this.tell(s); this.metaDirty = true; this.refresh(); };
       if (b.action === "start" && q.status !== "open") {
         this.log(null, q.status === "ended" ? "reopened" : "opened", "", email);
-        this.setQuiz("status", "open"); this.watchPings(); toAll(); return { status: "open" };
+        this.setQuiz("status", "open"); this.watchPings(); toAll(); return { status: "open", form: q.form, entry: q.entry };
       }
       if (b.action === "end" && q.status === "open") {
         this.setQuiz("status", "ended"); this.run("UPDATE students SET inside=0 WHERE inside=1");
@@ -196,9 +204,12 @@ export class Room extends DurableObject {
     } else if (!a.hello) return;
     else if (m.type === "enter") this.enter(s, q, m.basic ? 1 : 0);
     else if (m.type === "exit") this.countExit(s, q, REASONS[m.reason] || REASONS.fullscreen);
-    else if (m.type === "finish" && !m.auto && s.status === "working" && s.inside) {
-      this.run("UPDATE students SET status='finished', inside=0 WHERE id=?", id);
-      this.log(id, "finished", "Student said the form was submitted");
+    else if (m.type === "undo" && this.undoLeft(s)) {
+      this.run("UPDATE students SET status='working', inside=0 WHERE id=?", id);
+      this.log(id, "went back", "Student said the form was not submitted yet");
+    } else if (m.type === "finish" && s.status === "working" && s.inside && (!m.auto || this.auto)) {
+      this.run("UPDATE students SET status='finished', inside=0, away_since=? WHERE id=?", m.auto ? Date.now() : null, id);
+      this.log(id, "finished", m.auto ? "Form page changed after Submit" : "Student said the form was submitted");
     }
     this.tell(id); this.refresh(id);
   }
@@ -229,6 +240,7 @@ export class Room extends DurableObject {
   }
 
   // ---------- Exam rules ----------
+  undoLeft(s) { return s.status === "finished" && s.away_since ? Math.max(0, s.away_since + 30_000 - Date.now()) : 0; }
   limit(s, q) { return Math.max(q.max_exits, s.lim); }
   countExit(s, q, reason) {
     if (!s.inside || s.status !== "working" || q.status !== "open") return;
@@ -248,7 +260,7 @@ export class Room extends DurableObject {
   tell(id) {
     const ws = this.socket(id); if (!ws) return;
     const s = this.student(id), q = this.quiz;
-    const v = { type: "state", quiz: q.status, status: s.status, exits: s.exits, max: this.limit(s, q), inside: !!s.inside };
+    const v = { type: "state", quiz: q.status, status: s.status, exits: s.exits, max: this.limit(s, q), inside: !!s.inside, auto: this.auto, undo: this.undoLeft(s) };
     // The form address is only sent once the student is in full screen.
     if (s.inside && s.status === "working" && q.status === "open") v.form = `${q.form}?embedded=true${q.entry ? `&usp=pp_url&${q.entry}=${s.exam_code}` : ""}`;
     this.send(ws, v);

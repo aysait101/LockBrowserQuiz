@@ -4,7 +4,7 @@ const root = document.documentElement, touchApple = /iPhone|iPad|iPod/.test(navi
 // iPhones have no web full screen, and iPads leave it while typing. There we watch for leaving the page instead.
 const basic = touchApple || !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 const full = () => basic || !!(document.fullscreenElement || document.webkitFullscreenElement);
-let ws, state = null, away = false, queue = [], unfocused = 0, loads = 0, firstLoad = Infinity;
+let ws, state = null, away = false, queue = [], unfocused = 0, loads = 0, firstLoad = Infinity, undoTimer;
 
 function cover(head, text, button, onclick, red = false) {
   $("cover").hidden = false; $("cover").className = "cover" + (red ? " red" : "");
@@ -23,6 +23,10 @@ async function fullscreen() {
 function draw() {
   const s = state;
   if (s.quiz === "ended") { leave(); return cover("The quiz has ended", "You can close this page."); }
+  if (s.status === "finished" && s.undo > 0) {
+    clearTimeout(undoTimer); undoTimer = setTimeout(() => { if (state?.status === "finished") { state.undo = 0; draw(); } }, s.undo);
+    return cover("Your form was submitted", "Your proctor can see that you finished. If you have NOT submitted yet, go back now. This button disappears after 30 seconds.", "I haven't submitted, go back", () => { send({ type: "undo" }); fullscreen(); });
+  }
   if (s.status === "finished") { leave(); return cover("You're finished", "Your proctor can see that you submitted. You can close this page."); }
   if (s.status === "locked") return cover("Your quiz is locked", "Raise your hand and wait for your proctor. Keep this page open so your answers are not lost.", null, null, true);
   if (s.quiz === "waiting") return cover("You're in", "Wait here. The quiz opens when your proctor starts it.");
@@ -37,9 +41,15 @@ function draw() {
 }
 const leave = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (document.webkitFullscreenElement) document.webkitExitFullscreen(); };
 
-// Google's cookie step, sections and Submit all make the frame load again, and we can't read which one it was.
-// So a reload never finishes the quiz. It only makes the button stand out.
-$("form").addEventListener("load", () => { if (!$("form").src) return; if (++loads === 1) firstLoad = Date.now(); else $("finish").classList.add("main"); });
+// We can't read Google's page. When the server has checked that the form opens without a sign-in and has one section,
+// a page change means Submit. For any other form it could be a cookie or Next page, so ask.
+$("form").addEventListener("load", () => {
+  if (!$("form").src) return;
+  if (++loads === 1) return void (firstLoad = Date.now());
+  $("finish").classList.add("main");
+  if (!state?.inside || state.status !== "working") return;
+  if (state.auto && Date.now() - firstLoad > 5000) send({ type: "finish", auto: true }); else if (!$("sure").open) $("sure").showModal();
+});
 
 function exit(reason) {
   if (!state || away || !state.inside || state.status !== "working" || state.quiz !== "open") return;

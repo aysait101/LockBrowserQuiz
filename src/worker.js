@@ -7,8 +7,8 @@ const ISSUERS = ["accounts.google.com", "https://accounts.google.com"];
 const HOURS = 12;
 
 export default {
-  async fetch(request, env) {
-    try { return await handle(request, env); }
+  async fetch(request, env, ctx) {
+    try { return await handle(request, env, ctx); }
     catch (e) {
       if (!(e instanceof Fail)) console.error(e);
       return json({ error: e instanceof Fail ? e.message : "Something went wrong. Please try again." }, e instanceof Fail ? e.status : 500);
@@ -16,7 +16,7 @@ export default {
   },
 };
 
-async function handle(request, env) {
+async function handle(request, env, ctx) {
   const url = new URL(request.url), p = url.pathname, get = request.method === "GET";
   const local = ["localhost", "127.0.0.1"].includes(url.hostname), demo = env.DEMO === "1" && local;
   const domains = String(env.ALLOWED_DOMAINS || "").toLowerCase().split(",").map((d) => d.trim()).filter(Boolean);
@@ -84,9 +84,9 @@ async function handle(request, env) {
     const b = await body(request), title = String(b.title || "").trim().slice(0, 120), names = readNames(b.students);
     if (!title) throw new Fail(400, "Give the quiz a name.");
     const form = parseForm(await expand(b.formLink)), id = token(15);
-    const warning = await checkForm(form);
+    const { warning, simple } = await checkForm(form);
     const code = await directory.add(id, u.email, title, names.length);
-    try { await room(id).create({ id, owner: u.email, title, ...form, max: Math.min(20, Math.max(1, Math.round(Number(b.maxExits)) || 2)), sections: b.sections ? 1 : 0, code }, names); }
+    try { await room(id).create({ id, owner: u.email, title, ...form, max: Math.min(20, Math.max(1, Math.round(Number(b.maxExits)) || 2)), sections: 0, code }, names, simple); }
     catch (e) { await directory.remove(id); throw e; }
     return json({ id, warning });
   }
@@ -98,7 +98,10 @@ async function handle(request, env) {
   if ((m = /^\/api\/quizzes\/([\w-]{16,40})(?:\/(action|check|log\.csv))?$/.exec(p))) {
     const r = room(m[1]);
     if (get && m[2] === "log.csv") return new Response(await open(r.csv(u.email)), { headers: { ...BASE, "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="proctor-log.csv"' } });
-    if (!get && m[2] === "action") { const x = await open(r.act(u.email, await body(request))); if (x.status) await directory.status(m[1], x.status); return json({ ok: true }); }
+    if (!get && m[2] === "action") { const x = await open(r.act(u.email, await body(request))); if (x.status) await directory.status(m[1], x.status);
+      // The teacher may have changed the form's settings since creating the room.
+      if (x.form) ctx.waitUntil(checkForm(x).then((c) => r.setAuto(c.simple)));
+      return json({ ok: true }); }
     if (!get && m[2] === "check") return json(await open(r.check(u.email, (await body(request)).codes)));
     if (request.method === "DELETE" && !m[2]) { await open(r.destroy(u.email)); await directory.remove(m[1]); return json({ ok: true }); }
   }
@@ -176,21 +179,31 @@ async function expand(link) { // forms.gle short links
   try { return (await fetch("https://forms.gle" + u.pathname, { redirect: "manual", signal: AbortSignal.timeout(6000) })).headers.get("location") || link; }
   catch { throw new Fail(400, "The short link could not be opened. Open the form and paste its full address."); }
 }
-async function checkForm({ form, entry }) { // opens the form as a signed-out student would
+// Opens the form as a signed-out student would. "simple" means it opens without a sign-in and has one section,
+// so the only thing that can change its page is Submit.
+async function checkForm({ form, entry }) {
+  const say = (warning, simple = false) => ({ warning, simple });
   try {
     let url = form;
     for (let i = 0; i < 4; i++) {
       const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(6000) }), to = r.headers.get("location");
       if (to) {
         const next = new URL(to, url);
-        if (next.hostname === "accounts.google.com") return "Students would have to sign in to Google. In the form settings, turn off Limit to 1 response, do not collect Verified emails, and let anyone with the link respond.";
-        if (next.pathname.endsWith("/closedform")) return "This form is not accepting responses.";
+        if (next.hostname === "accounts.google.com") return say("Students would have to sign in to Google. In the form settings, turn off Limit to 1 response, do not collect Verified emails, and let anyone with the link respond.");
+        if (next.pathname.endsWith("/closedform")) return say("This form is not accepting responses.");
         if (next.hostname !== "docs.google.com") break;
         url = next.href; continue;
       }
       if (!r.ok) break;
-      return !entry || (await r.text()).includes(entry.slice(6)) ? "" : "The Exam code question was not found. Make a new pre-filled link.";
+      const page = await r.text();
+      return say(!entry || page.includes(entry.slice(6)) ? "" : "The Exam code question was not found. Make a new pre-filled link.", oneSection(page));
     }
   } catch {}
-  return "The form could not be checked. Open the student link yourself before the exam.";
+  return say("The form could not be checked. Open the student link yourself before the exam.");
+}
+export function oneSection(page) { // Google lists the questions in the page; type 8 starts a new section
+  try {
+    const items = JSON.parse(/FB_PUBLIC_LOAD_DATA_\s*=\s*([\s\S]*?);\s*<\/script>/.exec(page)[1])[1][1];
+    return Array.isArray(items) && items.length > 0 && !items.some((i) => i[3] === 8);
+  } catch { return false; }
 }

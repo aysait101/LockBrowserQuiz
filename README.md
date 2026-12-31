@@ -25,6 +25,6 @@ Pushing to the `cloudflare` branch updates the live site and briefly disconnects
 - The student locks on the exit number you choose. The quiz creator can change it at any time and choose the extra attempts when unlocking. Other proctors can unlock for one more attempt.
 - Closing the student link stops new students joining. Ending the quiz also covers the form for everyone.
 - iPhones and iPads have no usable full screen for web forms, so the site watches for leaving the page. The proctor sees "no full screen on this device".
-- After submitting, students press "I have submitted my form". The site can't read Google's page, so it can't detect this by itself.
+- Submitting is detected automatically for forms that open without a sign-in and have one section. The student has 30 seconds to go back if that was wrong. For other forms, a box asks the student to confirm. The form is checked when the room is created and again when the quiz starts.
 - A browser cannot stop a student leaving, using a phone, or finding the form address with developer tools. Use managed Chromebooks for strict control.
 - Download the log you need, then delete old rooms. Deleting a room erases its names and log.
