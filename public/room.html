@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Live room</title><link rel="stylesheet" href="/style.css"><script type="module" src="/room.js"></script></head><body>
+<main><div class="bar"><div><a href="/" class="small">All quizzes</a><h1 id="title" dir="auto">Loading…</h1><div class="soft small" id="proctors"></div></div>
+<div class="right bar" style="margin-bottom:0"><button id="sound" aria-pressed="false">Sound off</button><button id="start" class="main" hidden>Start quiz</button><button id="end" hidden>End quiz</button></div></div>
+<p class="warn" id="lost" hidden role="alert">Connection lost. This screen is not live. Reconnecting…</p>
+<div class="panel bar"><div><div class="small soft">Proctor code</div><div class="code" id="code"></div></div><button class="tiny" id="ccode">Copy code</button><div class="grow" style="min-width:0"><div class="small soft">Student link</div><div id="link" class="small" style="overflow-wrap:anywhere"></div></div><button class="tiny" id="clink">Copy link</button><button class="tiny" id="toggle" hidden></button></div>
+<p class="warn" id="closed" hidden>The student link is closed. New students can't join. Students already in the quiz can continue.</p>
+<div class="bar" id="attempts" hidden><label for="max" style="margin:0">Lock students on exit number</label><input id="max" type="number" min="1" max="20" style="width:80px"><button class="tiny" id="setmax">Save</button></div>
+<div class="counts" id="counts"></div>
+<div class="cols"><div class="stack"><section class="panel"><h2>Needs attention</h2><div id="alerts" aria-live="polite"></div></section>
+<section class="panel"><h2>All other students</h2><input id="find" placeholder="Search for a student" aria-label="Search for a student"><div id="rest"></div></section></div>
+<div class="stack"><section class="panel"><div class="bar" style="margin-bottom:8px"><h2 style="margin:0">Live log</h2><a class="btn right small" id="csv">Download log</a></div><div class="log" id="log"></div></section>
+<section class="panel" id="checker" hidden><h2>Check form responses</h2><p class="small soft">After the quiz, copy the whole Exam code column from the form's response sheet and paste it here.</p><textarea id="codes" aria-label="Exam codes"></textarea><p></p><button id="check">Check codes</button><div id="result" class="small" aria-live="polite"></div></section></div></div></main>
+<dialog id="why"><h2 id="whyname"></h2><div id="extrabox"><label for="extra">Attempts before it locks again</label><input id="extra" type="number" min="1" max="10" value="1"><p></p></div><p>Choose a reason to unlock:</p><div class="bar" id="reasons"></div><button id="cancel">Cancel</button></dialog>
+</body></html>

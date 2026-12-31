@@ -1,0 +1,1 @@
+{"name":"quiz-proctor","private":true,"type":"module","engines":{"node":">=22.13"},"scripts":{"start":"node --env-file-if-exists=.env server.js","demo":"node demo.js"},"dependencies":{"google-auth-library":"^9.15.0","ws":"^8.18.0"}}
