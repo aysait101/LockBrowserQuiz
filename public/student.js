@@ -4,7 +4,7 @@ const root = document.documentElement, touchApple = /iPhone|iPad|iPod/.test(navi
 // iPhones have no web full screen, and iPads leave it while typing. There we watch for leaving the page instead.
 const basic = touchApple || !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 const full = () => basic || !!(document.fullscreenElement || document.webkitFullscreenElement);
-let ws, state = null, away = false, queue = [], unfocused = 0, loads = 0;
+let ws, state = null, away = false, queue = [], unfocused = 0, loads = 0, firstLoad = Infinity;
 
 function cover(head, text, button, onclick, red = false) {
   $("cover").hidden = false; $("cover").className = "cover" + (red ? " red" : "");
@@ -27,8 +27,8 @@ function draw() {
   if (s.status === "locked") return cover("Your quiz is locked", "Raise your hand and wait for your proctor. Keep this page open so your answers are not lost.", null, null, true);
   if (s.quiz === "waiting") return cover("You're in", "Wait here. The quiz opens when your proctor starts it.");
   if (s.inside && full() && !away) {
-    // Load the form once. After a proctor reopens a submitted quiz, load a fresh copy.
-    if (s.form && (!$("form").src || loads > 1)) { loads = 0; $("form").src = s.form; $("form").hidden = false; }
+    // Load the form once, so answers are never lost.
+    if (s.form && !$("form").src) { $("form").src = s.form; $("form").hidden = false; }
     $("cover").hidden = true; $("form").style.visibility = ""; $("exam").inert = false; return;
   }
   if (s.status === "ready") return cover("Ready to start", `${basic ? "Stay on this page until you submit." : "The quiz opens in full screen. Don't press Esc."} Don't switch tabs or refresh. It locks on exit number ${s.max}.`, basic ? "Start the quiz" : "Start in full screen", fullscreen);
@@ -37,8 +37,9 @@ function draw() {
 }
 const leave = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (document.webkitFullscreenElement) document.webkitExitFullscreen(); };
 
-// We can't read Google's page, but pressing Submit makes the frame load a second page: "Your response has been recorded".
-$("form").addEventListener("load", () => { if ($("form").src && ++loads > 1 && state?.auto) send({ type: "finish", auto: true }); });
+// Google's cookie step, sections and Submit all make the frame load again, and we can't read which one it was.
+// So a reload never finishes the quiz. It only makes the button stand out.
+$("form").addEventListener("load", () => { if (!$("form").src) return; if (++loads === 1) firstLoad = Date.now(); else $("finish").classList.add("main"); });
 
 function exit(reason) {
   if (!state || away || !state.inside || state.status !== "working" || state.quiz !== "open") return;
@@ -50,7 +51,8 @@ function exit(reason) {
 for (const e of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(e, () => { if (!full()) exit("fullscreen"); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) exit("tab"); });
 // hasFocus() stays true while typing in the embedded form, and turns false in another window.
-setInterval(() => { unfocused = !basic && state?.inside && !document.hasFocus() ? unfocused + 1 : 0; if (unfocused >= 3) exit("window"); }, 500);
+setInterval(() => { // The browser may ask about cookies when the form opens, which briefly takes the focus.
+  unfocused = !basic && Date.now() - firstLoad > 60000 && state?.inside && !document.hasFocus() ? unfocused + 1 : 0; if (unfocused >= 3) exit("window"); }, 500);
 addEventListener("beforeunload", (e) => { if (state && ["working", "locked"].includes(state.status) && state.quiz === "open") e.preventDefault(); });
 
 function connect() {

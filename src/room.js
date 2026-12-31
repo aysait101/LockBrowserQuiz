@@ -196,9 +196,9 @@ export class Room extends DurableObject {
     } else if (!a.hello) return;
     else if (m.type === "enter") this.enter(s, q, m.basic ? 1 : 0);
     else if (m.type === "exit") this.countExit(s, q, REASONS[m.reason] || REASONS.fullscreen);
-    else if (m.type === "finish" && (m.auto ? ["working", "locked"].includes(s.status) && !q.sections : s.status === "working" && s.inside)) {
+    else if (m.type === "finish" && !m.auto && s.status === "working" && s.inside) {
       this.run("UPDATE students SET status='finished', inside=0 WHERE id=?", id);
-      this.log(id, "finished", m.auto ? "Form changed to its submitted page" : "Student said the form was submitted");
+      this.log(id, "finished", "Student said the form was submitted");
     }
     this.tell(id); this.refresh(id);
   }
@@ -248,7 +248,7 @@ export class Room extends DurableObject {
   tell(id) {
     const ws = this.socket(id); if (!ws) return;
     const s = this.student(id), q = this.quiz;
-    const v = { type: "state", quiz: q.status, status: s.status, exits: s.exits, max: this.limit(s, q), inside: !!s.inside, auto: !q.sections };
+    const v = { type: "state", quiz: q.status, status: s.status, exits: s.exits, max: this.limit(s, q), inside: !!s.inside };
     // The form address is only sent once the student is in full screen.
     if (s.inside && s.status === "working" && q.status === "open") v.form = `${q.form}?embedded=true${q.entry ? `&usp=pp_url&${q.entry}=${s.exam_code}` : ""}`;
     this.send(ws, v);

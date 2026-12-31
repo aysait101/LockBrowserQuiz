@@ -12,7 +12,7 @@ $("out").onclick = () => api("/api/logout", {}).then(() => location.reload());
 $("new").onsubmit = async (e) => {
   e.preventDefault(); $("err").textContent = ""; $("make").textContent = "Checking the form…"; $("make").disabled = true;
   try {
-    const r = await api("/api/quizzes", { title: $("title").value, formLink: $("link").value, students: $("names").value, maxExits: $("max").value, sections: $("sections").checked });
+    const r = await api("/api/quizzes", { title: $("title").value, formLink: $("link").value, students: $("names").value, maxExits: $("max").value });
     const go = () => (location.href = "/room/" + r.id);
     if (!r.warning) return go();
     $("warning").textContent = r.warning; $("go").onclick = go; $("made").onclose = go; $("made").showModal();
