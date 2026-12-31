@@ -1,1 +1,1 @@
-{"name":"quiz-proctor","private":true,"type":"module","engines":{"node":">=22.13"},"scripts":{"start":"node --env-file-if-exists=.env server.js","demo":"node demo.js"},"dependencies":{"google-auth-library":"^9.15.0","ws":"^8.18.0"}}
+{"name":"lockbrowserquiz","private":true,"type":"module","scripts":{"demo":"wrangler dev --port 3000 --var DEMO:1 --var ALLOWED_DOMAINS:school.test","deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4.0.0"}}

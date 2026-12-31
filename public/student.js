@@ -1,4 +1,4 @@
-import { $, h, api } from "./common.js";
+import { $, h, api, keepAlive } from "./common.js";
 const t = location.pathname.split("/").pop(), pageId = String(crypto.getRandomValues(new Uint32Array(2)));
 const root = document.documentElement, touchApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 // iPhones have no web full screen, and iPads leave it while typing. There we watch for leaving the page instead.
@@ -54,10 +54,11 @@ setInterval(() => { unfocused = !basic && state?.inside && !document.hasFocus() 
 addEventListener("beforeunload", (e) => { if (state && ["working", "locked"].includes(state.status) && state.quiz === "open") e.preventDefault(); });
 
 function connect() {
-  ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/ws/student?t=${t}`);
+  ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/ws/student?id=${t}`); const sock = ws; keepAlive(ws);
   ws.onopen = () => { ws.send(JSON.stringify({ type: "hello", page: pageId })); for (const m of queue.splice(0)) ws.send(JSON.stringify(m)); $("net").textContent = ""; };
-  ws.onmessage = (m) => { const s = JSON.parse(m.data); state = s; if (s.inside && !full()) { away = false; exit("fullscreen"); } else draw(); };
+  ws.onmessage = (m) => { if (m.data === "pong") return; const s = JSON.parse(m.data); state = s; if (s.inside && !full()) { away = false; exit("fullscreen"); } else draw(); };
   ws.onclose = (e) => {
+    if (ws !== sock || sock.done) return; sock.done = true;
     if (e.code === 4001) { state = null; leave(); return cover("Quiz opened in another tab", "Continue there and close this page."); }
     if (e.code === 4002) { state = null; leave(); return cover("This device was reset", "Refresh the page to pick your name again, or ask your proctor."); }
     $("net").textContent = "Connection lost. Keep working, reconnecting…"; setTimeout(connect, 2000);

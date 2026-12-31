@@ -18,3 +18,10 @@ export async function copy(btn, text) {
   try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; } catch { prompt("Copy this:", text); }
   setTimeout(() => (btn.textContent = old), 1500);
 }
+// Cloudflare answers these pings itself. No answer means the connection is dead, so reconnect.
+export function keepAlive(ws) {
+  let last = Date.now();
+  ws.addEventListener("message", () => (last = Date.now()));
+  const t = setInterval(() => { if (Date.now() - last > 50000) { clearInterval(t); ws.close(4000); ws.dispatchEvent(new CloseEvent("close", { code: 4000 })); } else if (ws.readyState === 1) ws.send("ping"); }, 20000);
+  ws.addEventListener("close", () => clearInterval(t));
+}

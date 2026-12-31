@@ -1,6 +1,6 @@
-import { $, h, api, copy } from "./common.js";
+import { $, h, api, copy, keepAlive } from "./common.js";
 const id = location.pathname.split("/").pop();
-let room, sound = false, audio, lastEvent = null, clockSkew = 0;
+let room, sound = false, audio, lastEvent = null;
 const act = (action, student, more) => api(`/api/quizzes/${id}/action`, { action, student, ...more }).catch((e) => alert(e.message));
 const LOUD = ["left", "locked", "offline"];
 
@@ -53,14 +53,24 @@ function beep() {
   o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.18);
 }
 function connect() {
-  const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/ws/room?id=${id}`);
+  const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/ws/room?id=${id}`); keepAlive(ws);
   ws.onmessage = (m) => {
-    room = JSON.parse(m.data); $("lost").hidden = true;
+    $("lost").hidden = true;
+    if (m.data === "pong") return;
+    const d = JSON.parse(m.data);
+    if (d.type === "room") room = d;
+    else { // only the changes arrive
+      const { students, events, ...meta } = d, changed = new Map(students.map((s) => [s.id, s])), have = new Set(room.events.map((e) => e.id));
+      Object.assign(room, meta, { type: "room" });
+      room.students = room.students.map((s) => changed.get(s.id) || s);
+      room.events = [...events.filter((e) => !have.has(e.id)), ...room.events].sort((a, b) => b.id - a.id).slice(0, 100);
+    }
     const top = room.events[0]?.id || 0;
     if (lastEvent !== null && room.events.some((e) => e.id > lastEvent && LOUD.includes(e.type))) beep();
     lastEvent = top; draw();
   };
   ws.onclose = async () => {
+    if (ws.done) return; ws.done = true;
     $("lost").hidden = false;
     try { const me = await api("/api/me"); if (!me.quizzes.some((q) => q.id === id)) return (location.href = "/"); } catch (e) { if (e.status === 401) return (location.href = "/"); }
     setTimeout(connect, 2000);
